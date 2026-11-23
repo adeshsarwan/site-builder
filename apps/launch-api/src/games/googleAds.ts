@@ -31,16 +31,15 @@ export function setupGuide(env: Env, site: any, customerId: string, opts: { send
   const domain = site.domain || '(no domain yet)';
   const finalUrl = site.domain ? `https://${site.domain}/` : '(site domain)';
   const convName = `${propName} (web) ad_shown`;
-  const rwName = `${propName} (web) rewarded_watched`;
   const bestUrl = site.domain ? `https://${site.domain}/best/` : '(site domain)/best/';
   const gaAdmin = env.GA4_ACCOUNT_ID && /^\d+$/.test(propertyId) ? `https://analytics.google.com/analytics/web/#/a${env.GA4_ACCOUNT_ID}p${propertyId}/admin/integrations/google-ads` : 'GA4 → Admin → Product links → Google Ads links';
   const steps: SetupStep[] = [];
   let n = 0;
 
   steps.push({
-    step: ++n, id: 'ga4_key_event', title: 'Mark ad_shown and rewarded_watched as GA4 key events', where: `GA4 property ${propName} (${propertyId})`,
+    step: ++n, id: 'ga4_key_event', title: 'Mark ad_shown as a GA4 key event', where: `GA4 property ${propName} (${propertyId})`,
     status: opts.keyEventDone === true ? 'done' : opts.keyEventDone === false ? 'todo' : 'unknown',
-    actions: ['Done by the API when Google Ads is turned on. If it failed: GA4 → Admin → Data display → Events → ad_shown and rewarded_watched → Mark as key event.'],
+    actions: ['Done by the API when Google Ads is turned on. If it failed: GA4 → Admin → Data display → Events → ad_shown → Mark as key event.'],
   });
 
   if (!opts.sendTo) {
@@ -60,14 +59,14 @@ export function setupGuide(env: Env, site: any, customerId: string, opts: { send
       ],
     });
     steps.push({
-      step: ++n, id: 'ads_import_conversion', title: `Import ad_shown and rewarded_watched from ${propName} as conversions`, where: `Google Ads ${customerId} → Goals → Conversions`,
+      step: ++n, id: 'ads_import_conversion', title: `Import ad_shown from ${propName} as a conversion`, where: `Google Ads ${customerId} → Goals → Conversions`,
       status: 'unknown',
-      note: 'An event can show "Inactive" or not be listed until GA4 has received it: ad_shown fires on page load, rewarded_watched when someone watches a rewarded video (game finder on /best/ or the Play gate). Import what is listed and come back for the other.',
+      note: 'ad_shown can show "Inactive" or not be listed until GA4 has received it (it fires on page load): open the site once, wait a few minutes and come back.',
       actions: [
         'Goals → Conversions → New conversion → tick "Conversions on a website".',
         `Edit data sources → Web page URL ${finalUrl} (use the address Google recommends) → untick "Google tag" → tick the GA4 property ${propName} (${propertyId}, "Linked to this account") → Done. Untick phone calls / app / offline.`,
-        'Save and continue → Select events from ' + propName + ' → tick ad_shown (Conversion category: Page view) and rewarded_watched (Conversion category: Engagement) → Select events.',
-        `Edit settings on "${convName}" and "${rwName}" (next step), then Save and continue → Finish. Ignore "See event snippet": the site already sends the events.`,
+        'Save and continue → Select events from ' + propName + ' → tick ad_shown (Conversion category: Page view) → Select events.',
+        `Edit settings on "${convName}" (next step), then Save and continue → Finish. Ignore "See event snippet": the site already sends the events.`,
       ],
     });
   } else {
@@ -79,20 +78,19 @@ export function setupGuide(env: Env, site: any, customerId: string, opts: { send
   }
 
   steps.push({
-    step: ++n, id: 'conversion_settings', title: opts.sendTo ? `Settings for "${opts.sendTo}"` : `Settings for "${rwName}" and "${convName}"`, where: 'Conversion action → Edit settings',
+    step: ++n, id: 'conversion_settings', title: `Settings for "${opts.sendTo || convName}"`, where: 'Conversion action → Edit settings',
     status: 'unknown',
     actions: [
-      ...(opts.sendTo ? [] : [`"${rwName}" (Engagement): Primary; Count: Every conversion (one per watched video); Value: "Use the same value for each conversion" = rewarded revenue per watched video (rewarded eCPM ÷ 1000, account currency), or "Don't use a value" for Target CPA.`]),
       `"${opts.sendTo ? opts.sendTo : convName}" (Page view): Primary; Count: Every conversion (the site sends at most one per session); Value: average ad revenue per session, or none.`,
-      'Both: Click-through conversion window Custom → 1 day; Engaged-view conversion window Custom → 1 day; Attribution: Data-driven.',
-      'Both stay Primary: each campaign picks its own goal (next steps), so never leave a campaign on "Account-default".',
+      'Click-through conversion window Custom → 1 day; Engaged-view conversion window Custom → 1 day; Attribution: Data-driven.',
+      'Set each campaign to its own Campaign-specific goal (next steps) rather than "Account-default".',
     ],
   });
   steps.push({
-    step: ++n, id: 'clean_conversions', title: 'One Primary action per goal: Page views = ad_shown, Engagement = rewarded_watched', where: `Google Ads ${customerId} → Goals → Conversions → All conversions`,
+    step: ++n, id: 'clean_conversions', title: 'One Primary action for Page views: ad_shown', where: `Google Ads ${customerId} → Goals → Conversions → All conversions`,
     status: 'unknown',
     actions: [
-      `Under "Page views", remove (or set to Secondary) every Primary action other than "${convName}", e.g. old Google-tag ad_shown actions or another site's tag. Under "Engagement", the same for everything other than "${rwName}".`,
+      `Under "Page views", remove (or set to Secondary) every Primary action other than "${convName}", e.g. old Google-tag ad_shown actions or another site's tag. If an old rewarded_watched action exists, set it to Secondary (or remove it) so it no longer counts.`,
       'Actions with a lock icon belong to a manager account: change them there, or rely on the campaign goal below.',
       'Optional: Tools → Data manager → Google tag → ⋮ → Unlink any tag for a site that is not yours.',
     ],
@@ -101,8 +99,7 @@ export function setupGuide(env: Env, site: any, customerId: string, opts: { send
     step: ++n, id: 'campaign_goal', title: `Give each ${propName} campaign one goal`, where: 'Campaign → Settings → Conversion goals',
     status: 'unknown',
     actions: [
-      ...(opts.sendTo ? [] : [`Campaigns optimising on rewarded watches (landing page ${bestUrl}, the game finder): Conversion goals → "Campaign-specific" → Choose campaign goals → tick only "Engagement (Website)" → Save. Bidding: Maximize conversions to start, then Target CPA (or Target ROAS with a value) after 15–30 watches. Budget: enough for 15–30 watches a month, or bidding cannot learn.`]),
-      `Campaigns optimising on visits (landing pages like /topgames/… or ${finalUrl}): Conversion goals → "Campaign-specific" → tick only "Page views (Website)" → Save. Bidding: Maximize conversions, then Target CPA after 15–30 conversions.`,
+      `Every campaign, including those landing on ${bestUrl} (the game finder) and /topgames/…: Conversion goals → "Campaign-specific" → tick only "Page views (Website)" → Save. Bidding: Maximize conversions, then Target CPA after 15–30 conversions.`,
       'If a goal lists other active actions in Goals → Conversions → Summary, use a custom goal instead: Conversion goals → Use a custom goal → Create new → only the one action → Save.',
       `Final URL: the exact https://${site.domain || '<domain>'}/… address (www included), so there is no redirect and the click ID (gclid) is kept.`,
     ],
@@ -111,14 +108,14 @@ export function setupGuide(env: Env, site: any, customerId: string, opts: { send
     step: ++n, id: 'verify', title: 'Verify', where: 'GA4 Realtime and Google Ads → Conversions',
     status: 'unknown',
     actions: [
-      `Open ${opts.sendTo ? finalUrl : bestUrl} in a private window → GA4 → Reports → Realtime → Event count by Event name shows ad_shown within a minute${opts.sendTo ? '' : ', and rewarded_watched after answering the questions and watching the video'}.`,
-      `Google Ads: the conversion actions move from Inactive to "Recording conversions" within about 24 hours of the first conversion from an ad click.`,
+      `Open ${bestUrl} in a private window → GA4 → Reports → Realtime → Event count by Event name shows ad_shown within a minute.`,
+      `Google Ads: the conversion action moves from Inactive to "Recording conversions" within about 24 hours of the first conversion from an ad click.`,
     ],
   });
 
   const todo = steps.filter((s) => s.status !== 'done').length;
   const summary = opts.sendTo
     ? `${domain}: ad_shown is sent to GA4 and to ${opts.sendTo}. ${todo} step(s) to check in Google Ads ${customerId}.`
-    : `${domain}: ad_shown and rewarded_watched are sent to GA4 property ${propertyId}. GA4 ↔ Google Ads ${customerId}: ${opts.link.status.replace('_', ' ')}. ${todo} step(s) left.`;
+    : `${domain}: ad_shown is sent to GA4 property ${propertyId}. GA4 ↔ Google Ads ${customerId}: ${opts.link.status.replace('_', ' ')}. ${todo} step(s) left.`;
   return { summary, steps };
 }
